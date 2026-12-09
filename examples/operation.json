@@ -1,0 +1,10 @@
+{
+  "command": "suspend_district",
+  "expected_generation": 1,
+  "payload": {
+    "team": "FT-JET",
+    "revision": 1,
+    "territory": "park-a",
+    "ticket": "CITY-244"
+  }
+}
