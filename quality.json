@@ -18,7 +18,8 @@
         "tests/test_entry_points.py::HttpTests.test_live_query_and_structured_validation",
         "tests/test_entry_points.py::HttpTests.test_invalid_content_type_and_duplicate_url_parameter",
         "tests/test_entry_points.py::CliTests.test_cli_demo_seeds_and_returns_structured_case_results",
-        "tests/test_entry_points.py::CliTests.test_cli_reads_stdin_and_returns_json_errors"
+        "tests/test_entry_points.py::CliTests.test_cli_reads_stdin_and_returns_json_errors",
+        "tests/test_http_scenario.py::HttpScenarioTests.test_scenario_over_http"
       ]
     },
     {
@@ -116,7 +117,19 @@
         "tests/test_domain.py::WorkflowTests.test_requested_minutes_cannot_be_bool",
         "tests/test_domain.py::WorkflowTests.test_fixture_compatibility_is_directional",
         "tests/test_domain.py::WorkflowTests.test_new_district_requires_current_version",
-        "tests/test_domain.py::WorkflowTests.test_confirmed_work_prevents_overlapping_dispatch"
+        "tests/test_domain.py::WorkflowTests.test_confirmed_work_prevents_overlapping_dispatch",
+        "tests/test_dispatch_scenario.py::CertificateTests.test_certificate_covers_completion_not_closing",
+        "tests/test_dispatch_scenario.py::CertificateTests.test_completion_at_exact_certificate_boundary_is_eligible",
+        "tests/test_dispatch_scenario.py::CertificateTests.test_direct_repair_ranks_above_earlier_fixture_team",
+        "tests/test_dispatch_scenario.py::RevocationTests.test_revocation_blocks_new_dispatch_but_keeps_prior_dispatch",
+        "tests/test_dispatch_scenario.py::RevocationTests.test_revocation_requires_reason_and_is_idempotent_state",
+        "tests/test_dispatch_scenario.py::RevocationTests.test_editor_cannot_revoke",
+        "tests/test_dispatch_scenario.py::RevocationTests.test_replayed_order_keeps_original_borrow_outcome",
+        "tests/test_dispatch_scenario.py::WarehouseTests.test_direct_dispatch_keeps_fixture_for_night_wash",
+        "tests/test_dispatch_scenario.py::WarehouseTests.test_warehouse_issues_by_receipt_model_then_runs_out",
+        "tests/test_dispatch_scenario.py::WarehouseTests.test_issue_requires_matching_receipt_and_rejects_other_team",
+        "tests/test_dispatch_scenario.py::SnapshotCacheTests.test_concurrent_queries_under_30ms_with_a_thousand_teams",
+        "tests/test_dispatch_scenario.py::SnapshotCacheTests.test_cache_invalidates_after_new_publication"
       ]
     }
   ],
@@ -156,6 +169,34 @@
     {
       "risk": "游标翻页期间的新变化打乱当前批次复核",
       "test": "tests/test_deltas.py::DeltaTests.test_page_bounds_do_not_move_with_new_writes"
+    },
+    {
+      "risk": "闭园顺延后把证书只到完工时刻的直修队误判为不合格",
+      "test": "tests/test_dispatch_scenario.py::CertificateTests.test_certificate_covers_completion_not_closing"
+    },
+    {
+      "risk": "撤证生效后仍给该队签新单，或撤证改写了历史借用结果",
+      "test": "tests/test_dispatch_scenario.py::RevocationTests.test_revocation_blocks_new_dispatch_but_keeps_prior_dispatch"
+    },
+    {
+      "risk": "直修队借走最后一副夹具，导致夜洗无件可用",
+      "test": "tests/test_dispatch_scenario.py::WarehouseTests.test_direct_dispatch_keeps_fixture_for_night_wash"
+    },
+    {
+      "risk": "库房脱离签派回执型号发料或超库存发放",
+      "test": "tests/test_dispatch_scenario.py::WarehouseTests.test_warehouse_issues_by_receipt_model_then_runs_out"
+    },
+    {
+      "risk": "旧单重试因版本号过期被拒，无法读回原借用回执",
+      "test": "tests/test_dispatch_scenario.py::RevocationTests.test_replayed_order_keeps_original_borrow_outcome"
+    },
+    {
+      "risk": "千队规模下每次查询重算快照，并发延迟超过 30 毫秒",
+      "test": "tests/test_dispatch_scenario.py::SnapshotCacheTests.test_concurrent_queries_under_30ms_with_a_thousand_teams"
+    },
+    {
+      "risk": "新发布后进程内快照缓存返回上一代次的成员",
+      "test": "tests/test_dispatch_scenario.py::SnapshotCacheTests.test_cache_invalidates_after_new_publication"
     }
   ]
 }

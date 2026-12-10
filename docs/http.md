@@ -16,9 +16,16 @@
 | POST | /v1/stage | policy 对象 |
 | POST | /v1/publish | revision、expected_generation、可选校验字段 |
 | POST | /v1/rollback | expected_generation、target_generation |
-| POST | /v1/operate | command、payload、expected_generation |
+| POST | /v1/operate | command、payload、expected_generation；支持 suspend_district、dispatch_service、revoke_certificate、issue_fixture |
 | GET | /v1/audit | after |
 | GET | /v1/measurements | generation |
 
-变更请求需指定 Idempotency-Key。同账号使用相同键重放内容会读回原结果。换内容须换键。
+`/v1/operate` 的业务口径：
+
+- 证书只须覆盖队伍的**预计完工时刻**；闭园顺延不影响在完工时仍持有效证的队伍，完工恰好等于证书到期仍合格。
+- 排序首选直修（免借夹具）队，借用夹具队即使开池更早也列为备选；检索结果以 `preferred`、`needs_fixture_loan`、`fixture_model` 标明。
+- `revoke_certificate` 生效后拒签该队新单（检索记为 `certificate_revoked`），既有派工/借用回执原样保留。
+- `issue_fixture` 凭签派回执上的 `fixture_model` 发料；直修回执 `needs_fixture_loan=false` 时拒发，把最后一副夹具留给夜洗；库存归零后拒发。
+
+变更请求需指定 Idempotency-Key。同账号使用相同键重放内容会读回原结果，即使请求里的 `expected_generation` 已过期也不重放业务变更；换内容须换键。
 输入错误、未授权、版本冲突分别返回 400、401/403、409。错误响应带 error 和 message。

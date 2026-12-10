@@ -15,9 +15,12 @@ def evaluate(query, records, policy, context):
                 dropped[reason] += 1
                 continue
             direct, alternatives, start, free = result
+            needs_loan = not direct
             item = {"id": row["id"], "certificate": row["certificate"], "begin_minute": start,
                     "minutes_left": free, "match": "direct" if direct else "approved_fixture",
-                    "fixture_evidence": alternatives, "completed_at": start + job.minutes, "scope": job.district}
+                    "fixture_evidence": alternatives, "fixture_model": job.build,
+                    "needs_fixture_loan": needs_loan, "preferred": not needs_loan,
+                    "completed_at": start + job.minutes, "scope": job.district}
             results.append((-int(direct), start, -free, row["id"], item))
         except (KeyError, ValueError, TypeError):
             dropped["bad_vendor_record"] += 1

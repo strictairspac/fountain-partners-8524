@@ -34,14 +34,19 @@ def matches(row, job, policy):
         return None, "territory"
     if job.repair not in row["repair"]:
         return None, "unsupported_repair"
-    if integer(row["certificate_until"], "资质到期", 0, 10080) < job.latest:
-        return None, "certificate"
+    if row.get("certificate_revoked"):
+        return None, "certificate_revoked"
     direct = job.build in row["editions"]
     compatible = set(row["editions"]) & set(policy["compatibility"].get(job.build, []))
     if not direct and not compatible:
         return None, "incompatible_fixture"
-    start = integer(row["earliest"], "最早空档", 0, 10080)
-    free = integer(row["available"], "可用工时", 0, 480) - integer(row["committed"], "已派工时", 0, 480)
+    # 数值字段在导入/发布时已按 integer() 校验，热路径直接比较以支撑千队并发查询。
+    start = row["earliest"]
+    free = row["available"] - row["committed"]
     if start + job.minutes > job.latest or free < job.minutes:
         return None, "capacity"
+    completed_at = start + job.minutes
+    # 资格口径：证书只要覆盖预计完工时刻即可，闭园顺延不影响在完工时仍持有效证的队伍。
+    if row["certificate_until"] < completed_at:
+        return None, "certificate"
     return (direct, sorted(compatible), start, free), None

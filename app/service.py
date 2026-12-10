@@ -2,9 +2,10 @@ from app import deltas, feedback, inventory, journal, observability, policies, r
 from app.access import Actor
 from app.db import Store
 from app.domain.contracts import COMMANDS, DEMOS, OTHER_POLICY, POLICY, PROFILE, RECORDS
-from app.errors import BusinessError
-from app.jsoncodec import integer, object_value
+from app.errors import BusinessError, Conflict
+from app.jsoncodec import dump, integer, load, object_value
 import platform
+import sqlite3
 from app.mutations import operate
 from app.search import live_search
 
@@ -80,6 +81,12 @@ class CatalogService:
         actor.require("publish" if action in {"publish", "rollback"} else
                       "workflow" if action == "operate" else "edit")
         body = object_value(body)
+        # 先在只读事务内处理幂等重放：旧单重试即使携带的版本号已过期，
+        # 也能原样读回首次回执，不会因版本 CAS 被拒，也不会改写原借用结果。
+        with self.store.transaction() as db:
+            replay, identity, key = journal.stored(db, actor.name, key, action, body)
+        if replay is not None:
+            return replay
         with self.store.transaction(write=True) as db:
             def apply():
                 if action == "ingest":
@@ -103,7 +110,25 @@ class CatalogService:
                 journal.append(db, actor.name, action, current["generation"] if current else None,
                                {"result": {name: item for name, item in output.items() if name != "response"}})
                 return output
-            return journal.once(db, actor.name, key, action, body, apply)
+            result = apply()
+            try:
+                db.execute("INSERT INTO requests VALUES (?,?,?,?)",
+                           (actor.name, key, identity, dump(result)))
+            except sqlite3.IntegrityError:
+                # 并发同键请求：另一个写事务已落回执。回滚本事务的业务变更。
+                db.rollback()
+                with self.store.transaction() as read_db:
+                    saved = read_db.execute(
+                        "SELECT fingerprint,response FROM requests WHERE actor=? AND key=?",
+                        (actor.name, key)).fetchone()
+                if saved is None:
+                    raise
+                if saved["fingerprint"] != identity:
+                    # 同键不同内容：沿用既有键冲突语义，不吞掉版本/内容冲突。
+                    raise Conflict("Idempotency key belongs to different content")
+                # 同内容重放：共享先到事务的同一结果与唯一一条审计事件。
+                return load(saved["response"])
+            return result
 
     def demo(self):
         self.seed()

@@ -16,15 +16,15 @@ def recent(db, after=0, limit=50):
         "SELECT * FROM journal WHERE event>? ORDER BY event LIMIT ?", (after, limit))]
 
 
-def once(db, actor, key, action, payload, operation):
+def stored(db, actor, key, action, payload):
+    """命中幂等键时返回已存响应；键属其他内容时冲突；未命中返回 None。
+    读事务内调用，使旧单重试可在不通过版本 CAS 的情况下读回原结果。"""
     key = text(key, "idempotency key", 96)
     identity = digest([action, payload])
     saved = db.execute("SELECT fingerprint,response FROM requests WHERE actor=? AND key=?",
                        (actor, key)).fetchone()
-    if saved is not None:
-        if saved["fingerprint"] != identity:
-            raise Conflict("Idempotency key belongs to different content")
-        return load(saved["response"])
-    result = operation()
-    db.execute("INSERT INTO requests VALUES (?,?,?,?)", (actor, key, identity, dump(result)))
-    return result
+    if saved is None:
+        return None, identity, key
+    if saved["fingerprint"] != identity:
+        raise Conflict("Idempotency key belongs to different content")
+    return load(saved["response"]), identity, key

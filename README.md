@@ -24,6 +24,25 @@ python3 -m unittest
 正常样例首条结果为 `FT-JET`。异常样例命令报告结构化输入错误。
 可在已配置 pytest 的测试环境中运行 `pytest -q`。
 
+### 闭园顺延场景
+
+四支直修队第 230 分钟完工、证书在第 240–243 分钟到期，闭园由 240 顺延到 244。
+证书只须覆盖**预计完工时刻**，因此四队仍合格；检索首选免借夹具的直修队（`preferred=true`），
+借用夹具队虽可早 20 分钟开池但列为备选。
+
+```sh
+python3 -m app --actor demo-viewer --role viewer search examples/scenario-query.json
+```
+
+业务操作经 `/v1/operate` 或 `operate` 子命令提交：
+
+- `dispatch_service`：签派回执带 `fixture_model` 与 `needs_fixture_loan`。
+- `revoke_certificate`：撤证生效后拒签该队新单，历史派工/借用回执原样保留。
+- `issue_fixture`：库房凭回执型号发料；直修免借时拒发，把最后一副夹具留给夜洗；库存归零拒发。
+
+旧单用同一 `Idempotency-Key` 重试时读回首次回执，即使携带的 `expected_generation` 已过期也不重新派工。
+千队在册、4 路并发查询的单请求延迟在 30 毫秒内（按发布代次缓存已校验快照，发布即失效）。
+
 ## 业务流程
 
 - 接公园喷嘴密封维修需求。

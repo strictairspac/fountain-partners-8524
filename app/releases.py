@@ -1,8 +1,49 @@
+import threading
+
 from app.errors import Conflict, Missing
 from app.inventory import change_number, rows_at_head, snapshot_digest
 from app.jsoncodec import dump, integer, load
 from app.policies import get
 from app.postings import build
+
+
+class SnapshotCache:
+    """按发布代次缓存已校验快照。release_documents 对每个代次只追加、不可变，
+    新发布或回滚切换 live 时整体失效，避免每次查询反序列化全部在册队伍。"""
+
+    def __init__(self, max_generations=4):
+        self._lock = threading.Lock()
+        self._rows = {}
+        self._order = []
+        self._max = max_generations
+
+    def get_verified(self, db, release):
+        generation = release["generation"]
+        with self._lock:
+            cached = self._rows.get(generation)
+        if cached is not None:
+            return cached
+        rows = materialized(db, generation)
+        if snapshot_digest(rows) != release["checksum"]:
+            raise Conflict("Published snapshot does not match its checksum")
+        with self._lock:
+            existing = self._rows.get(generation)
+            if existing is not None:
+                return existing
+            self._rows[generation] = rows
+            self._order.append(generation)
+            for stale in self._order[:-self._max] if len(self._order) > self._max else []:
+                self._rows.pop(stale, None)
+            del self._order[:max(0, len(self._order) - self._max)]
+        return rows
+
+    def invalidate(self):
+        with self._lock:
+            self._rows.clear()
+            self._order.clear()
+
+
+SNAPSHOT_CACHE = SnapshotCache()
 
 
 def active(db):
@@ -37,10 +78,7 @@ def materialized(db, generation):
 
 
 def checked_snapshot(db, release):
-    rows = materialized(db, release["generation"])
-    if snapshot_digest(rows) != release["checksum"]:
-        raise Conflict("Published snapshot does not match its checksum")
-    return rows
+    return SNAPSHOT_CACHE.get_verified(db, release)
 
 
 def publish(db, revision, expected, actor, reason="publish", target=None):
@@ -69,4 +107,5 @@ def publish(db, revision, expected, actor, reason="publish", target=None):
     build(db, generation, previous["generation"] if previous else None, records)
     db.execute("INSERT INTO live VALUES (1,?) ON CONFLICT(singleton) DO UPDATE SET generation=excluded.generation",
                (generation,))
+    SNAPSHOT_CACHE.invalidate()
     return get_release(db, generation)
